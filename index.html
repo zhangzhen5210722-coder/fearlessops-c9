@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FearlessOps — LoL Fearless Draft Organizer &amp; GRID Macro Scouting Studio</title>
+  <meta name="description" content="Modular League of Legends Bo5 Fearless Draft command center and client-side GRID .jsonl.zst macro scouting studio built for Cloud9 x JetBrains: Sky's The Limit 2026." />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="bg-orb orb-c9"></div>
+  <div class="bg-orb orb-red"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+          <defs>
+            <linearGradient id="c9Grad" x1="0" y1="0" x2="36" y2="36">
+              <stop offset="0%" stop-color="#00aeef" />
+              <stop offset="100%" stop-color="#38f9d7" />
+            </linearGradient>
+          </defs>
+          <polygon points="18,3 32,11 32,25 18,33 4,25 4,11" stroke="url(#c9Grad)" stroke-width="2.2" />
+          <path d="M12 18h12M18 12v12" stroke="url(#c9Grad)" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1>FearlessOps <span class="badge">LoL Category 2 · Sky's The Limit</span></h1>
+        <p class="subtitle">Modular Bo5 Fearless Draft Organizer &amp; Client-Side Official GRID <code>.jsonl.zst</code> Macro Scouting Studio</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button id="simSeriesBtn" class="btn btn-secondary" type="button">⚡ Demo Game 4 Fearless State</button>
+      <button id="printSheetBtn" class="btn btn-ghost" type="button">Print Coach Sheet</button>
+      <span id="statusBadge" class="status-pill"><span class="dot"></span><span id="statusText">Game 1 · Ban Phase 1</span></span>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist" aria-label="FearlessOps Modules">
+      <button class="tab active" data-tab="draft" role="tab" aria-selected="true">
+        1. Fearless Bo5 Draft Studio
+      </button>
+      <button class="tab" data-tab="grid" role="tab" aria-selected="false">
+        2. GRID Macro Scouting (.jsonl.zst)
+      </button>
+      <button class="tab" data-tab="prep" role="tab" aria-selected="false">
+        3. Series Prep &amp; Scenarios <span id="savedCountPill" class="pill-count">0 saved</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: FEARLESS BO5 DRAFT COMMAND CENTER -->
+    <section id="tab-draft" class="panel active" role="tabpanel">
+      <!-- SERIES HEADER BAR -->
+      <div class="card series-bar">
+        <div class="series-games" role="group" aria-label="Bo5 Series Game Selector">
+          <button class="game-pill active" data-game="1" type="button">Game 1</button>
+          <button class="game-pill" data-game="2" type="button">Game 2</button>
+          <button class="game-pill" data-game="3" type="button">Game 3</button>
+          <button class="game-pill" data-game="4" type="button">Game 4</button>
+          <button class="game-pill" data-game="5" type="button">Game 5 (Silver Scrapes)</button>
+        </div>
+        <div class="series-controls">
+          <span id="fearlessLockSummary" class="lock-chip">0 champions Fearless-locked</span>
+          <button id="undoStepBtn" class="btn btn-ghost btn-sm" type="button">Undo</button>
+          <button id="autoFillGameBtn" class="btn btn-secondary btn-sm" type="button">Auto-Complete Game</button>
+          <button id="advanceGameBtn" class="btn btn-primary btn-sm" type="button">Lock Game → Next</button>
+          <button id="resetSeriesBtn" class="btn btn-ghost btn-sm" type="button">Reset Bo5</button>
+        </div>
+      </div>
+
+      <!-- ACTIVE STEP BANNER -->
+      <div id="turnBanner" class="turn-banner turn-blue">
+        <div>
+          <span class="turn-label" id="turnPhaseLabel">GAME 1 · STEP 1 / 20 · BAN PHASE 1</span>
+          <strong id="turnActionLabel">Blue Side to Ban (B1)</strong>
+        </div>
+        <div class="team-names-inline">
+          <input id="blueTeamInput" type="text" class="team-input team-input-blue" value="Cloud9 Kia" aria-label="Blue side team name" />
+          <span class="vs-sep">VS</span>
+          <input id="redTeamInput" type="text" class="team-input team-input-red" value="Opponent" aria-label="Red side team name" />
+        </div>
+      </div>
+
+      <!-- BLUE VS PICKER VS RED -->
+      <div class="draft-grid">
+        <!-- BLUE SIDE -->
+        <aside class="side-col side-blue">
+          <div class="side-head">
+            <h3 id="blueColTitle">Blue Side · Cloud9 Kia</h3>
+            <span id="blueScoreChip" class="score-chip">Comp 0</span>
+          </div>
+          <div class="ban-row" id="blueBans"></div>
+          <div class="pick-list" id="bluePicks"></div>
+          <div id="blueIdentity" class="comp-meta">Identity: Unformed</div>
+        </aside>
+
+        <!-- CENTER CHAMPION POOL -->
+        <section class="pool-col card">
+          <div class="pool-toolbar">
+            <input id="champSearchInput" type="search" class="input flex-1" placeholder="Search champion or archetype (e.g., Skarner, Engage)..." aria-label="Search champions" />
+            <div class="role-filters" role="group" aria-label="Role filter">
+              <button class="role-btn active" data-role="ALL" type="button">ALL</button>
+              <button class="role-btn" data-role="TOP" type="button">TOP</button>
+              <button class="role-btn" data-role="JGL" type="button">JGL</button>
+              <button class="role-btn" data-role="MID" type="button">MID</button>
+              <button class="role-btn" data-role="BOT" type="button">BOT</button>
+              <button class="role-btn" data-role="SUP" type="button">SUP</button>
+            </div>
+          </div>
+
+          <!-- FEARLESS ROLE DEPTH GAUGES -->
+          <div id="roleDepthBar" class="depth-bar"></div>
+
+          <!-- CHAMPION GRID -->
+          <div id="champGrid" class="champ-grid"></div>
+        </section>
+
+        <!-- RED SIDE -->
+        <aside class="side-col side-red">
+          <div class="side-head">
+            <h3 id="redColTitle">Red Side · Opponent</h3>
+            <span id="redScoreChip" class="score-chip">Comp 0</span>
+          </div>
+          <div class="ban-row" id="redBans"></div>
+          <div class="pick-list" id="redPicks"></div>
+          <div id="redIdentity" class="comp-meta">Identity: Unformed</div>
+        </aside>
+      </div>
+
+      <!-- TACTICAL ANALYTICS ROW: RADAR + SMART FEARLESS ADVISOR -->
+      <div class="split-2" style="margin-top:16px;">
+        <div class="card">
+          <div class="card-head">
+            <h3>6-Axis Tactical Comp Radar (Blue vs Red)</h3>
+            <span id="winProbChip" class="chip">Draft Delta: Even (50/50)</span>
+          </div>
+          <div class="radar-wrap">
+            <svg id="compRadarSvg" viewBox="0 0 360 270" class="radar-svg" aria-label="Team composition radar"></svg>
+            <div id="compWarningsBox" class="warnings-box"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Fearless Draft Smart Advisor (Top 6 Contextual Picks)</h3>
+            <span id="advisorSideChip" class="chip">Active: Blue Side</span>
+          </div>
+          <p class="muted small" style="margin-bottom:10px;">
+            Ranks unlocked champions by role gap, AP/AD balance, engage threshold, and Game 1–5 Fearless scarcity. Click any recommendation to lock immediately.
+          </p>
+          <div id="advisorList" class="advisor-list"></div>
+        </div>
+      </div>
+
+      <!-- CROSS-GAME FEARLESS LOCKOUT MATRIX -->
+      <div class="card">
+        <div class="card-head">
+          <h3>Bo5 Fearless Lockout Timeline (Permanently Unavailable Across Later Games)</h3>
+          <span class="chip">10 Champions Locked Per Completed Game</span>
+        </div>
+        <div id="lockoutMatrix" class="lockout-matrix">
+          <div class="empty-state">Complete Game 1 (or click "⚡ Demo Game 4 Fearless State") to inspect cross-game Fearless champion lockouts.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OFFICIAL GRID .JSONL.ZST MACRO SCOUTING ENGINE -->
+    <section id="tab-grid" class="panel" role="tabpanel">
+      <div class="panel-header">
+        <div>
+          <h2>Official Cloud9 GRID Event-Stream Macro Scouting Engine</h2>
+          <p class="muted">
+            Decompresses and parses official <code>lol/events_{seriesId}_grid.jsonl.zst</code> (via in-browser <code>fzstd</code>) or plain <code>.jsonl</code> streams <strong>100% locally in your browser</strong> — zero server upload and zero proprietary data redistribution.
+          </p>
+        </div>
+        <div class="actions">
+          <button id="loadSyntheticGridBtn" class="btn btn-primary" type="button">Load Synthetic Bo5 GRID Stream</button>
+          <button id="syncLocksFromGridBtn" class="btn btn-secondary" type="button" disabled>Import Series Locks → Draft Studio</button>
+        </div>
+      </div>
+
+      <div id="gridDropZone" class="drop-zone card">
+        <input id="gridFileInput" type="file" accept=".zst,.jsonl,.json" class="sr-only" />
+        <div>
+          <strong>Drop an official Cloud9 GRID LoL feed here (<code>events_*_grid.jsonl.zst</code> or <code>.jsonl</code>)</strong>
+          <p class="muted small">Respects <code>series-!started-game</code> rollbacks, <code>includesFullState</code>, <code>team-picked-character</code>, <code>team-banned-character</code>, Voidgrubs, Herald, Dragons, Baron &amp; Towers.</p>
+        </div>
+        <label for="gridFileInput" class="btn btn-ghost">Choose Local GRID File</label>
+      </div>
+
+      <div id="gridAlert" class="alert hidden"></div>
+
+      <div class="grid-4">
+        <article class="stat-card">
+          <span class="stat-label">Series ID &amp; Source</span>
+          <strong id="gridSeriesId" class="stat-value">—</strong>
+          <span id="gridSourceSub" class="stat-sub">Awaiting stream</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Valid Games Parsed</span>
+          <strong id="gridGamesCount" class="stat-value">—</strong>
+          <span id="gridRollbackSub" class="stat-sub">Rollbacks dropped: 0</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">GRID Envelopes / Events</span>
+          <strong id="gridEventsCount" class="stat-value">—</strong>
+          <span id="gridValidSub" class="stat-sub">session_valid: —</span>
+        </article>
+        <article class="stat-card accent-card">
+          <span class="stat-label">Unique Champions Played</span>
+          <strong id="gridUniqueChamps" class="stat-value">—</strong>
+          <span id="gridFearlessSub" class="stat-sub">Fearless Pool Shrinkage</span>
+        </article>
+      </div>
+
+      <div class="split-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>Head-to-Head Macro Objective Control</h3>
+            <span class="chip">Grubs · Herald · Dragons · Baron · Towers</span>
+          </div>
+          <div id="macroBarsBox" class="macro-bars">
+            <div class="empty-state">Load the Synthetic Bo5 GRID Stream or drop a local GRID <code>.jsonl.zst</code> file to chart objective control.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Side Winrate &amp; Game-by-Game Results</h3>
+            <span class="chip">Blue vs Red Split</span>
+          </div>
+          <div id="seriesGamesTableWrap" class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Game</th>
+                  <th>Blue Side</th>
+                  <th>Red Side</th>
+                  <th>First Blood</th>
+                  <th>Winner</th>
+                </tr>
+              </thead>
+              <tbody id="seriesGamesBody">
+                <tr><td colspan="5" class="empty-cell">No series loaded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Series Champion Priority &amp; Fearless Presence Matrix</h3>
+          <span class="chip">Picks · Bans · Presence % · Games Used</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Champion</th>
+                <th>Presence %</th>
+                <th>Picks</th>
+                <th>Bans</th>
+                <th>Winrate</th>
+                <th>Games Locked</th>
+              </tr>
+            </thead>
+            <tbody id="priorityBody">
+              <tr><td colspan="6" class="empty-cell">Load a GRID stream to compute series champion priority.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: COACH SERIES PREP & SCENARIO ARCHIVE -->
+    <section id="tab-prep" class="panel" role="tabpanel">
+      <div class="panel-header">
+        <div>
+          <h2>Coach Bo5 Prep Notebook &amp; Briefing Exporter</h2>
+          <p class="muted">
+            Save complete 5-game Fearless Draft scenarios locally, record counter-pick prep notes, reload alternate Game 4–5 branches in one click, or export JSON / printable tactical sheets.
+          </p>
+        </div>
+        <div class="actions">
+          <button id="exportBriefingBtn" class="btn btn-primary" type="button">Export Coaching Briefing JSON</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Save Current Bo5 Fearless Scenario</h3>
+          <span class="chip">Browser Local Archive</span>
+        </div>
+        <div class="save-form">
+          <input id="scenarioTitleInput" type="text" class="input flex-1" placeholder="Scenario name (e.g., LCS Finals G4 Blue-Side Engage Pivot)" />
+          <input id="scenarioNotesInput" type="text" class="input flex-1" placeholder="Coach matchup notes (e.g., Save Poppy for G4 against Vi/Ambessa)" />
+          <button id="saveScenarioBtn" class="btn btn-primary" type="button">Save Scenario</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Saved Coaching Scenarios</h3>
+          <span class="chip">1-Click Restore</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario &amp; Matchup</th>
+                <th>Active Game &amp; Locks</th>
+                <th>Coach Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="scenariosBody">
+              <tr><td colspan="4" class="empty-cell">No scenarios saved yet. Build a Fearless draft in Tab 1 and save it here.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>FearlessOps · Built for Cloud9 x JetBrains: Sky's The Limit Hackathon 2026 (Category 2: LoL)</span>
+    <span>100% Client-Side GRID Processing · Zero Proprietary Data Redistribution · MIT License</span>
+  </footer>
+</body>
+</html>
