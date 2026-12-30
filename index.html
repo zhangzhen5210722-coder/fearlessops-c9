@@ -179,18 +179,19 @@
           </p>
         </div>
         <div class="actions">
-          <button id="loadSyntheticGridBtn" class="btn btn-primary" type="button">Load Synthetic Bo5 GRID Stream</button>
-          <button id="syncLocksFromGridBtn" class="btn btn-secondary" type="button" disabled>Import Series Locks → Draft Studio</button>
+          <button id="loadMultiSeriesBtn" class="btn btn-primary" type="button">Load 3-Series Scouting Pack (11 Games)</button>
+          <button id="loadSyntheticGridBtn" class="btn btn-secondary" type="button">Load Single Synthetic Bo5</button>
+          <button id="syncLocksFromGridBtn" class="btn btn-ghost" type="button" disabled>Import Latest Locks → Draft Studio</button>
         </div>
       </div>
 
       <div id="gridDropZone" class="drop-zone card">
-        <input id="gridFileInput" type="file" accept=".zst,.jsonl,.json" class="sr-only" />
+        <input id="gridFileInput" type="file" accept=".zst,.jsonl,.json" multiple class="sr-only" />
         <div>
-          <strong>Drop an official Cloud9 GRID LoL feed here (<code>events_*_grid.jsonl.zst</code> or <code>.jsonl</code>)</strong>
-          <p class="muted small">Respects <code>series-!started-game</code> rollbacks, <code>includesFullState</code>, <code>team-picked-character</code>, <code>team-banned-character</code>, Voidgrubs, Herald, Dragons, Baron &amp; Towers.</p>
+          <strong>Drop 1 or multiple official Cloud9 GRID LoL feeds here (<code>events_*_grid.jsonl.zst</code> or <code>.jsonl</code>)</strong>
+          <p class="muted small">Aggregates multi-series opponent pick/ban tendencies &amp; Game 3–5 Fearless shifts 100% locally. Respects <code>series-!started-game</code> rollbacks and <code>includesFullState</code>.</p>
         </div>
-        <label for="gridFileInput" class="btn btn-ghost">Choose Local GRID File</label>
+        <label for="gridFileInput" class="btn btn-ghost">Choose Local GRID File(s)</label>
       </div>
 
       <div id="gridAlert" class="alert hidden"></div>
@@ -255,6 +256,25 @@
 
       <div class="card">
         <div class="card-head">
+          <div>
+            <h3>Opponent Pick/Ban Tendency Profiler &amp; Fearless Shift Analyzer (G1–G2 vs G3–G5)</h3>
+            <p class="muted small" style="margin:4px 0 0;">Directly answers coaching prep questions: repeating Phase-1 ban habits, Blue vs Red draft priorities, and how opponent draft strategy shifts once Fearless locks accumulate in Games 3–5.</p>
+          </div>
+          <div class="scout-select-wrap">
+            <label for="scoutTeamSelect" class="small muted">Scout Target:</label>
+            <select id="scoutTeamSelect" class="input select-sm" aria-label="Select team to scout">
+              <option value="">Load GRID stream first</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tendencySection" class="empty-state">
+          Click <strong>"Load 3-Series Scouting Pack (11 Games)"</strong> or drop local GRID <code>.jsonl.zst</code> files to profile repeating opponent tendencies and Game 3–5 Fearless shifts.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h3>Series Champion Priority &amp; Fearless Presence Matrix</h3>
           <span class="chip">Picks · Bans · Presence % · Games Used</span>
         </div>
@@ -298,8 +318,10 @@
           <span class="chip">Browser Local Archive</span>
         </div>
         <div class="save-form">
-          <input id="scenarioTitleInput" type="text" class="input flex-1" placeholder="Scenario name (e.g., LCS Finals G4 Blue-Side Engage Pivot)" />
-          <input id="scenarioNotesInput" type="text" class="input flex-1" placeholder="Coach matchup notes (e.g., Save Poppy for G4 against Vi/Ambessa)" />
+          <label for="scenarioTitleInput" class="sr-only">Scenario name</label>
+          <input id="scenarioTitleInput" type="text" class="input flex-1" aria-label="Scenario name" placeholder="Scenario name (e.g., LCS Finals G4 Blue-Side Engage Pivot)" />
+          <label for="scenarioNotesInput" class="sr-only">Coach matchup notes</label>
+          <input id="scenarioNotesInput" type="text" class="input flex-1" aria-label="Coach matchup notes" placeholder="Coach matchup notes (e.g., Save Poppy for G4 against Vi/Ambessa)" />
           <button id="saveScenarioBtn" class="btn btn-primary" type="button">Save Scenario</button>
         </div>
       </div>

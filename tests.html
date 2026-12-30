@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FearlessOps — Automated Verification Suite</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070d19; color: #e2e8f0; max-width: 860px; margin: 36px auto; padding: 0 20px; }
+    h1 { color: #00aeef; margin-bottom: 6px; }
+    .summary { padding: 12px 16px; border-radius: 10px; margin: 16px 0; font-weight: 700; }
+    .pass-bg { background: rgba(20, 241, 149, 0.14); border: 1px solid rgba(20, 241, 149, 0.45); color: #6ee7b7; }
+    .fail-bg { background: rgba(244, 63, 94, 0.14); border: 1px solid rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .row { padding: 10px 14px; border-radius: 8px; margin-bottom: 8px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.2); display: flex; justify-content: space-between; gap: 12px; }
+    .ok { color: #14f195; font-weight: 800; }
+    .err { color: #fb7185; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <h1>FearlessOps Automated Test Suite</h1>
+  <p style="color:#94a3b8">Verifies Fearless Bo5 draft order, champion evaluation, GRID rollback handling, multi-series aggregation, and Game 1–2 vs Game 3–5 strategic shift math.</p>
+  <div id="summary" class="summary">Running tests...</div>
+  <div id="list"></div>
+  <script type="module">
+    import { runAllTests } from "./test-suite.js";
+    const results = runAllTests();
+    const passed = results.filter((r) => r.passed).length;
+    const failed = results.length - passed;
+    const sum = document.getElementById("summary");
+    sum.className = `summary ${failed === 0 ? "pass-bg" : "fail-bg"}`;
+    sum.textContent = `${passed} / ${results.length} tests passed (${failed} failed)`;
+    document.getElementById("list").innerHTML = results
+      .map((r) => `<div class="row"><span>${r.name}${r.error ? `<div style="color:#fda4af;font-size:12px;margin-top:4px">${r.error}</div>` : ""}</span><span class="${r.passed ? "ok" : "err"}">${r.passed ? "PASS" : "FAIL"}</span></div>`)
+      .join("");
+    window.__testResults = { passed, failed, total: results.length, results };
+  </script>
+</body>
+</html>

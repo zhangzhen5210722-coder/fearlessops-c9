@@ -8,3 +8,9 @@ stl-hackathon-2026-grid-starter/
 meta/
 series.csv
 .DS_Store
+*.mp4
+*.webm
+jetbrains-reports/
+.idea/workspace.xml
+.idea/shelf/
+

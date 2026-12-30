@@ -9,9 +9,12 @@ import {
   recommendFearlessPicks,
 } from "./champions.js";
 import {
+  analyzeOpponentTendencies,
   buildSyntheticGridSeries,
+  buildSyntheticMultiSeriesPack,
+  mergeGridReports,
   parseGridJsonlText,
-  parseUploadedGridFile,
+  parseUploadedGridFiles,
 } from "./grid-parser.js";
 
 const STORAGE_KEY = "fearlessops_c9_scenarios_v1";
@@ -40,6 +43,8 @@ const state = {
     5: createEmptyGame(),
   },
   lastGridReport: null,
+  selectedScoutTeamId: "",
+  lastTendencyAnalysis: null,
   savedScenarios: [],
 };
 
@@ -430,11 +435,122 @@ function showGridAlert(msg, isErr = false) {
   el.classList.toggle("alert-error", isErr);
 }
 
+function renderTendencyAnalysis(report) {
+  const select = $("scoutTeamSelect");
+  const container = $("tendencySection");
+  if (!report || !report.teams.length) {
+    select.innerHTML = `<option value="">Load GRID stream first</option>`;
+    container.innerHTML = `Click <strong>"Load 3-Series Scouting Pack (11 Games)"</strong> or drop local GRID <code>.jsonl.zst</code> files to profile repeating opponent tendencies and Game 3–5 Fearless shifts.`;
+    state.lastTendencyAnalysis = null;
+    return;
+  }
+
+  // Prefer scoping Rival Roster first when present so coaches immediately see opponent tendencies
+  if (!state.selectedScoutTeamId || !report.teams.some((t) => t.id === state.selectedScoutTeamId)) {
+    const rival = report.teams.find((t) => !t.name.toLowerCase().includes("cloud9")) || report.teams[0];
+    state.selectedScoutTeamId = rival.id;
+  }
+
+  select.innerHTML = report.teams
+    .map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === state.selectedScoutTeamId ? "selected" : ""}>${escapeHtml(t.name)} (${t.gamesPlayed || t.blueGames + t.redGames}G)</option>`)
+    .join("");
+
+  const analysis = analyzeOpponentTendencies(report, state.selectedScoutTeamId, evaluateComp, findChampionByName);
+  state.lastTendencyAnalysis = analysis;
+  if (!analysis) {
+    container.innerHTML = `<div class="empty-state">No games found for selected team.</div>`;
+    return;
+  }
+
+  const renderHabitRows = (items, isBan = false) =>
+    items.length
+      ? items
+          .map(
+            (x) => `
+        <div class="habit-row">
+          <span><strong>${escapeHtml(x.name)}</strong></span>
+          <span class="habit-pill ${isBan ? "ban" : ""}">${x.count}× (${x.ratePct}%${isBan ? "" : ` · ${x.winratePct}% WR`})</span>
+        </div>
+      `
+          )
+          .join("")
+      : `<div class="muted small">None recorded</div>`;
+
+  const fmtDelta = (d) => {
+    if (d > 0.05) return `<span class="delta-pos">+${d.toFixed(2)}</span>`;
+    if (d < -0.05) return `<span class="delta-neg">${d.toFixed(2)}</span>`;
+    return `<span class="delta-flat">0.00</span>`;
+  };
+
+  const e = analysis.earlySummary;
+  const d = analysis.deepSummary;
+
+  container.className = "";
+  container.innerHTML = `
+    <div class="tendency-grid">
+      <div class="sub-card">
+        <h4>Repeating Phase-1 Bans <span class="chip">${analysis.gamesAnalyzed} Games</span></h4>
+        <div class="habit-list">${renderHabitRows(analysis.topPhase1Bans, true)}</div>
+      </div>
+      <div class="sub-card">
+        <h4>Early-Rotation Comfort Picks <span class="chip">P1 / P2 Priority</span></h4>
+        <div class="habit-list">${renderHabitRows(analysis.topFirstRotPicks, false)}</div>
+      </div>
+      <div class="sub-card">
+        <h4>Side Split Priorities <span class="chip">Blue ${analysis.blueSide.winratePct}% · Red ${analysis.redSide.winratePct}%</span></h4>
+        <div class="small muted" style="margin-bottom:6px;"><strong style="color:#7dd3fc">Blue (${analysis.blueSide.wins}W-${analysis.blueSide.games - analysis.blueSide.wins}L):</strong> ${analysis.blueSide.topPicks.map((p) => `${escapeHtml(p.name)} (${p.count})`).join(", ") || "—"}</div>
+        <div class="small muted" style="margin-bottom:8px;"><strong style="color:#fda4af">Red (${analysis.redSide.wins}W-${analysis.redSide.games - analysis.redSide.wins}L):</strong> ${analysis.redSide.topPicks.map((p) => `${escapeHtml(p.name)} (${p.count})`).join(", ") || "—"}</div>
+        <div class="small muted"><strong>Top Overall Picks:</strong> ${analysis.topComfortPicks.slice(0, 4).map((p) => `${escapeHtml(p.name)} ${p.winratePct}% WR`).join(" · ") || "—"}</div>
+      </div>
+    </div>
+
+    <div class="shift-grid">
+      <div class="sub-card">
+        <h4>Fearless Comp Axis Shift <span class="chip">G1–G2 (${e.games}G) vs G3–G5 (${d.games}G)</span></h4>
+        <div class="small muted" style="margin-bottom:10px;">Top bar = Early Series (G1–G2) · Bottom cyan bar = Deep Fearless (G3–G5)</div>
+        ${analysis.shiftAxes
+          .map(
+            (ax) => `
+          <div class="shift-row">
+            <span>${ax.label}</span>
+            <div class="shift-track">
+              <div class="shift-bar-early" style="width:${Math.min(100, ax.early * 10)}%"></div>
+              <div class="shift-bar-deep" style="width:${Math.min(100, ax.deep * 10)}%"></div>
+            </div>
+            <span class="mono small">${ax.early.toFixed(1)} → ${ax.deep.toFixed(1)} (${fmtDelta(ax.delta)})</span>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+
+      <div class="sub-card">
+        <h4>Macro &amp; Winrate Shift (G1–G2 vs G3–G5)</h4>
+        <table class="macro-shift-table">
+          <thead><tr><th>Metric</th><th>G1–G2</th><th>G3–G5</th></tr></thead>
+          <tbody>
+            <tr><td>Winrate</td><td class="mono">${e.winratePct}% (${e.wins}/${e.games})</td><td class="mono">${d.winratePct}% (${d.wins}/${d.games})</td></tr>
+            <tr><td>First Blood %</td><td class="mono">${e.firstBloodPct}%</td><td class="mono">${d.firstBloodPct}%</td></tr>
+            <tr><td>Voidgrubs / Game</td><td class="mono">${e.avgGrubs}</td><td class="mono">${d.avgGrubs}</td></tr>
+            <tr><td>Dragons / Game</td><td class="mono">${e.avgDragons}</td><td class="mono">${d.avgDragons}</td></tr>
+            <tr><td>Avg AD / AP Picks</td><td class="mono">${e.avgAd} AD / ${e.avgAp} AP</td><td class="mono">${d.avgAd} AD / ${d.avgAp} AP</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="counter-plan-box">
+      <h4>Auto-Generated Cloud9 Coaching Counter-Plan — vs ${escapeHtml(analysis.teamName)}</h4>
+      <ul>${analysis.counterPlan.map((tip) => `<li>${escapeHtml(tip)}</li>`).join("")}</ul>
+    </div>
+  `;
+}
+
 function renderGridReport(report) {
   state.lastGridReport = report;
   $("syncLocksFromGridBtn").disabled = report.gameCount === 0;
 
-  $("gridSeriesId").textContent = `#${report.seriesId}`;
+  $("gridSeriesId").textContent = report.seriesCount > 1 ? `${report.seriesCount} Series` : `#${report.seriesId}`;
   $("gridSourceSub").textContent = report.sourceLabel;
   $("gridGamesCount").textContent = String(report.gameCount);
   $("gridRollbackSub").textContent = `Rollbacks dropped: ${report.rolledBackGames}`;
@@ -484,7 +600,7 @@ function renderGridReport(report) {
     .map(
       (g, idx) => `
     <tr>
-      <td class="mono"><strong>G${idx + 1}</strong></td>
+      <td class="mono"><strong>${report.seriesCount > 1 ? `S${g.seriesIndex}·G${g.seriesGameNumber}` : `G${idx + 1}`}</strong></td>
       <td>${escapeHtml(teamName(g.blueTeamId))}</td>
       <td>${escapeHtml(teamName(g.redTeamId))}</td>
       <td class="small">${escapeHtml(teamName(g.firstBloodTeamId))}</td>
@@ -493,6 +609,8 @@ function renderGridReport(report) {
   `
     )
     .join("");
+
+  renderTendencyAnalysis(report);
 
   $("priorityBody").innerHTML = report.championPriority
     .slice(0, 20)
@@ -512,7 +630,7 @@ function renderGridReport(report) {
 }
 
 function importGridLocksIntoDraft() {
-  const rep = state.lastGridReport;
+  const rep = state.lastGridReport?.latestSeries || state.lastGridReport;
   if (!rep || !rep.games.length) return;
   resetSeries(false);
   if (rep.teams[0]) {
@@ -632,7 +750,7 @@ function renderScenarios() {
 
 function exportBriefingJson() {
   const payload = {
-    schema: "fearlessops-coaching-briefing/v1",
+    schema: "fearlessops-coaching-briefing/v2",
     exportedAt: new Date().toISOString(),
     matchup: `${state.blueTeam} vs ${state.redTeam}`,
     activeGame: state.activeGame,
@@ -641,9 +759,11 @@ function exportBriefingJson() {
     gridScoutingSummary: state.lastGridReport
       ? {
           seriesId: state.lastGridReport.seriesId,
+          seriesCount: state.lastGridReport.seriesCount || 1,
           gameCount: state.lastGridReport.gameCount,
           teams: state.lastGridReport.teams,
           topPriorityChampions: state.lastGridReport.championPriority.slice(0, 10),
+          opponentTendenciesAndFearlessShift: state.lastTendencyAnalysis,
         }
       : null,
   };
@@ -709,12 +829,29 @@ $("simSeriesBtn").addEventListener("click", () => {
 });
 $("printSheetBtn").addEventListener("click", () => window.print());
 
+$("loadMultiSeriesBtn").addEventListener("click", () => {
+  showGridAlert("");
+  const pack = buildSyntheticMultiSeriesPack();
+  const parsed = pack.map((item) => parseGridJsonlText(item.text, item.label));
+  const merged = mergeGridReports(parsed);
+  state.selectedScoutTeamId = "";
+  renderGridReport(merged);
+  showGridAlert("Aggregated 3 synthetic Fearless Bo5 series (11 games, 100% original demo data). Drop multiple official GRID .jsonl.zst files above to scout real opponents!", false);
+});
+
 $("loadSyntheticGridBtn").addEventListener("click", () => {
   showGridAlert("");
   const text = buildSyntheticGridSeries();
-  const report = parseGridJsonlText(text, "Synthetic Bo5 GRID Stream (Zero Proprietary Data)");
-  renderGridReport(report);
-  showGridAlert("Parsed 4-game synthetic GRID event stream (100% original demo data). Drop any local official GRID .jsonl.zst file above to scout real matches!", false);
+  const single = parseGridJsonlText(text, "Synthetic Bo5 GRID Stream (Zero Proprietary Data)");
+  const merged = mergeGridReports([single]);
+  state.selectedScoutTeamId = "";
+  renderGridReport(merged);
+  showGridAlert("Parsed 4-game synthetic GRID event stream (100% original demo data). Drop 1 or more local official GRID .jsonl.zst files above to scout real matches!", false);
+});
+
+$("scoutTeamSelect").addEventListener("change", (e) => {
+  state.selectedScoutTeamId = e.target.value;
+  if (state.lastGridReport) renderTendencyAnalysis(state.lastGridReport);
 });
 
 $("syncLocksFromGridBtn").addEventListener("click", importGridLocksIntoDraft);
@@ -728,28 +865,30 @@ dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover
 dropZone.addEventListener("drop", async (e) => {
   e.preventDefault();
   dropZone.classList.remove("dragover");
-  const file = e.dataTransfer?.files?.[0];
-  if (!file) return;
+  const files = e.dataTransfer?.files;
+  if (!files || !files.length) return;
   try {
-    showGridAlert(`Decompressing & parsing ${file.name} locally in browser...`, false);
-    const report = await parseUploadedGridFile(file);
-    renderGridReport(report);
-    showGridAlert(`Successfully parsed ${file.name} (${report.gameCount} valid games, ${report.eventCount.toLocaleString()} GRID events) — 100% local in browser.`, false);
+    showGridAlert(`Decompressing & parsing ${files.length} GRID file(s) locally in browser...`, false);
+    const merged = await parseUploadedGridFiles(files);
+    state.selectedScoutTeamId = "";
+    renderGridReport(merged);
+    showGridAlert(`Successfully aggregated ${files.length} file(s) (${merged.gameCount} valid games, ${merged.eventCount.toLocaleString()} GRID events) — 100% local in browser.`, false);
   } catch (err) {
-    showGridAlert(err.message || "Failed to parse GRID file.", true);
+    showGridAlert(err.message || "Failed to parse GRID file(s).", true);
   }
 });
 
 $("gridFileInput").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
+  const files = e.target.files;
+  if (!files || !files.length) return;
   try {
-    showGridAlert(`Decompressing & parsing ${file.name} locally in browser...`, false);
-    const report = await parseUploadedGridFile(file);
-    renderGridReport(report);
-    showGridAlert(`Successfully parsed ${file.name} (${report.gameCount} valid games, ${report.eventCount.toLocaleString()} GRID events) — 100% local in browser.`, false);
+    showGridAlert(`Decompressing & parsing ${files.length} GRID file(s) locally in browser...`, false);
+    const merged = await parseUploadedGridFiles(files);
+    state.selectedScoutTeamId = "";
+    renderGridReport(merged);
+    showGridAlert(`Successfully aggregated ${files.length} file(s) (${merged.gameCount} valid games, ${merged.eventCount.toLocaleString()} GRID events) — 100% local in browser.`, false);
   } catch (err) {
-    showGridAlert(err.message || "Failed to parse GRID file.", true);
+    showGridAlert(err.message || "Failed to parse GRID file(s).", true);
   }
 });
 
@@ -762,6 +901,7 @@ renderAll();
 window.__fearlessOps = {
   demoGame4FearlessState,
   loadSyntheticGrid: () => $("loadSyntheticGridBtn").click(),
+  loadMultiSeriesPack: () => $("loadMultiSeriesBtn").click(),
   importGridLocksIntoDraft,
   saveCurrentScenario,
   switchTab,
